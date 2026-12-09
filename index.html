@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Kitbah Walk-through</title>
+<meta name="claude:search" content="A first-person 3D walk-through of a hotel function floor set up for a Kitbah wedding: banquet room with stage and round tables, foyer, buffet gallery, terrace and toilets. Walk with the keyboard or touch, jump to viewpoints, use the floor-plan minimap or orbit the whole floor from above. Like a virtual venue tour.">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #f4f1ec; --muted: #c9c3b8; --glass: rgba(24, 22, 20, .62); --line: rgba(255, 255, 255, .14);
+    --bronze: #c8a27a; --bronze-ink: #1c1712;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1a18; color: var(--ink);
+    font-family: 'Sarabun', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+  .glass { background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border: 1px solid var(--line); border-radius: 14px; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+
+  #title { position: fixed; top: 16px; left: 16px; padding: 10px 16px; max-width: calc(100vw - 32px); }
+  #title b { display: block; font-size: 17px; letter-spacing: .2px; }
+  #title span { font-size: 13px; color: var(--muted); }
+
+  #bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px;
+    max-width: calc(100vw - 32px); flex-wrap: wrap; justify-content: center; }
+  #bar button { background: transparent; border: 0; border-radius: 10px; padding: 8px 14px; font-size: 14px; }
+  #bar button:hover { background: rgba(255, 255, 255, .08); }
+  #bar button.on { background: var(--bronze); color: var(--bronze-ink); font-weight: 600; }
+
+  #views { position: fixed; top: 16px; right: 16px; padding: 8px; display: flex; flex-direction: column; gap: 2px;
+    max-height: calc(100vh - 32px); overflow: auto; }
+  #views .h { font-size: 12px; color: var(--muted); padding: 4px 10px 6px; }
+  #views button { background: transparent; border: 0; text-align: left; padding: 7px 10px; border-radius: 9px;
+    font-size: 14px; white-space: nowrap; }
+  #views button:hover { background: rgba(255, 255, 255, .08); }
+  #views button small { color: var(--muted); margin-left: 6px; }
+
+  #map { position: fixed; left: 16px; bottom: 16px; width: min(300px, 38vw); padding: 6px; }
+  #map .wrap { position: relative; border-radius: 9px; overflow: hidden; cursor: crosshair; }
+  #map img { display: block; width: 100%; height: auto; opacity: .92; }
+  #dot { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; pointer-events: none; }
+  #dot::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: #e0574a;
+    box-shadow: 0 0 0 2px #fff; }
+  #dot::after { content: ''; position: absolute; left: 5px; top: -7px; border: 4px solid transparent;
+    border-bottom: 8px solid #e0574a; }
+  #map .cap { font-size: 11px; color: var(--muted); padding: 4px 4px 0; }
+
+  #start, #load { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px;
+    background: radial-gradient(ellipse at center, rgba(20, 18, 16, .55), rgba(12, 11, 10, .88)); }
+  #start .card { max-width: 460px; padding: 26px 26px 22px; text-align: center; }
+  #start h1 { margin: 0 0 4px; font-size: 24px; }
+  #start p { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+  #start ul { list-style: none; margin: 0 0 20px; padding: 0; text-align: left; font-size: 14px; line-height: 1.9; }
+  #start kbd { display: inline-block; min-width: 22px; padding: 0 6px; border: 1px solid var(--line); border-bottom-width: 2px;
+    border-radius: 6px; font: 600 12px/20px system-ui, sans-serif; text-align: center; background: rgba(255,255,255,.06); }
+  #go { background: var(--bronze); color: var(--bronze-ink); border: 0; border-radius: 12px; padding: 12px 26px;
+    font-size: 16px; font-weight: 700; }
+  #go:disabled { opacity: .45; cursor: default; }
+  #load .card { width: min(360px, 100%); padding: 22px; text-align: center; font-size: 14px; }
+  #load .track { height: 6px; border-radius: 3px; background: rgba(255,255,255,.12); margin-top: 12px; overflow: hidden; }
+  #load .fill { height: 100%; width: 0; background: var(--bronze); transition: width .2s; }
+
+  #cross { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%;
+    background: rgba(255,255,255,.75); box-shadow: 0 0 0 1px rgba(0,0,0,.35); pointer-events: none; display: none; }
+  #hint { position: fixed; left: 50%; top: 72px; transform: translateX(-50%); padding: 7px 14px; font-size: 13px;
+    display: none; pointer-events: none; }
+  #stick { position: fixed; width: 110px; height: 110px; margin: -55px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35);
+    background: rgba(0,0,0,.18); display: none; pointer-events: none; }
+  #stick i { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px; border-radius: 50%;
+    background: rgba(255,255,255,.55); }
+  #exp { display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 13px; color: var(--muted); }
+  #exp input { width: 90px; accent-color: var(--bronze); }
+
+  @media (max-width: 760px) {
+    #views { top: auto; bottom: 84px; right: 16px; max-height: 40vh; }
+    #views .h { display: none; }
+    #map { width: 34vw; bottom: 84px; }
+    #exp { display: none; }
+    #title b { font-size: 15px; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/",
+  "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.7.8/build/index.module.js"
+} }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="cross"></div>
+
+<header id="title" class="glass">
+  <b>Anawin &amp; Nadia · Kitbah</b>
+  <span>TAHA Function Room · Building B ชั้น 9 · 1 ม.ค. 2027</span>
+</header>
+
+<aside id="views" class="glass"><div class="h">ไปยังจุดชม</div></aside>
+
+<nav id="bar" class="glass">
+  <button id="mWalk" class="on">เดินชม</button>
+  <button id="mOver">มุมสูง</button>
+  <button id="bCeil">ซ่อนเพดาน</button>
+  <label id="exp">แสง <input id="expo" type="range" min="0.4" max="2.2" step="0.05" value="1"></label>
+</nav>
+
+<div id="map" class="glass">
+  <div class="wrap" id="mapwrap"><img src="minimap.jpg" alt="ผังชั้น" draggable="false"><i id="dot"></i></div>
+  <div class="cap">คลิกบนผังเพื่อย้ายไปจุดนั้น</div>
+</div>
+
+<div id="hint" class="glass">คลิกที่ภาพเพื่อควบคุมการมองต่อ</div>
+<div id="stick"><i></i></div>
+
+<div id="load"><div class="card glass">กำลังโหลดโมเดลทั้งชั้น… <span id="pct">0%</span>
+  <div class="track"><div class="fill" id="fill"></div></div></div></div>
+
+<div id="start" style="display:none"><div class="card glass">
+  <h1>เดินชมทั้งชั้น</h1>
+  <p>ห้องจัดเลี้ยงที่จัดแบบงาน Kitbah ล่าสุด โถงหน้าห้อง ทางเดินบุฟเฟต์ ระเบียง และโซนห้องน้ำ</p>
+  <ul id="helpDesk">
+    <li><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> หรือปุ่มลูกศร: เดิน · <kbd>Shift</kbd> เดินเร็ว</li>
+    <li>เลื่อนเมาส์: มองรอบ ๆ · <kbd>Esc</kbd> ปล่อยเมาส์</li>
+    <li>ปุ่ม “มุมสูง”: หมุนดูทั้งชั้นจากด้านบน</li>
+    <li>คลิกบนผังมุมซ้ายล่าง หรือเลือกจุดชมด้านขวา เพื่อย้ายไปทันที</li>
+  </ul>
+  <ul id="helpTouch" style="display:none">
+    <li>แตะค้างครึ่งจอซ้ายแล้วลาก: เดิน</li>
+    <li>ลากครึ่งจอขวา: มองรอบ ๆ</li>
+    <li>แตะบนผังหรือเลือกจุดชม เพื่อย้ายไปทันที</li>
+  </ul>
+  <button id="go">เริ่มเดินชม</button>
+</div></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { MeshBVH } from 'three-mesh-bvh';
+
+const $ = id => document.getElementById(id);
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+
+// ---------------- renderer, scene ----------------
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.25 : 1.5));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = 1.0;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xd9dee2);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.42;
+scene.add(new THREE.HemisphereLight(0xfffaf2, 0x7d776e, 0.45));
+const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 300);
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+// ---------------- textures the Blender materials made with nodes ----------------
+function canvasTex(n, paint, color) {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = n;
+  const ctx = cv.getContext('2d'), img = ctx.createImageData(n, n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const v = paint((x + .5) / n, (y + .5) / n), i = (y * n + x) * 4;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = v * 255; img.data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+// the black steel lattice: frame, double diagonals, double centre cross (as build_room.py lattice_image)
+function latticeBar(u, v) {
+  if (Math.min(u, 1 - u) < .018 || Math.min(v, 1 - v) < .018) return true;
+  for (const a of [u + v, u - v + 1]) {
+    const r = a % .5;
+    if (Math.abs(Math.min(r, .5 - r) / Math.SQRT2 - .024) < .0075) return true;
+  }
+  return Math.abs(Math.abs(u - .5) - .024) < .0075 || Math.abs(Math.abs(v - .5) - .024) < .0075;
+}
+const LAT_GLOW = canvasTex(512, (u, v) => latticeBar(u, v) ? 0 : 1, true);
+const LAT_ALPHA = canvasTex(512, (u, v) => latticeBar(u, v) ? 1 : .16, false);
+const DIAMOND = canvasTex(256, (u, v) => {
+  const p = Math.abs(u - .5) + Math.abs(v - .5);
+  return (Math.abs(p - .5) < .03 || Math.abs(p - .34) < .022 || Math.abs(p - .2) < .022) ? 0 : 1;
+}, false);
+
+// white marble: thin grey veins from world position (Blender used a noise texture)
+function marblize(m, vein) {
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uVein = { value: new THREE.Color(vein) };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMW;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvMW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vMW; uniform vec3 uVein;
+      float h3(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      float fbm(vec3 p){ float s = 0.0, a = .5; for (int k = 0; k < 5; k++) { s += a * n3(p); p *= 2.03; a *= .5; } return s; }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+      { vec3 q = vMW * .55;
+        float w = fbm(q * 1.3);
+        float s1 = abs(sin((q.x * .8 + q.y * 1.1 + q.z * .6 + w * 5.5) * 2.2));
+        float s2 = abs(sin((q.x * -.5 + q.y * .7 + q.z * 1.2 + fbm(q * 2.1 + 7.0) * 6.0) * 3.1));
+        float v = max(1.0 - smoothstep(0.0, .045, s1), .55 * (1.0 - smoothstep(0.0, .03, s2)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, uVein, v * .75); }`);
+  };
+  m.customProgramCacheKey = () => 'marble' + vein;
+}
+
+function fixMaterial(m) {
+  switch (m.name) {
+    case 'White marble': marblize(m, 0xb6b4b1); break;
+    case 'Glossy white marble': marblize(m, 0x9c9ca2); break;
+    case 'Lattice with daylight':
+      m.map = null; m.color.set(0x0e0e10); m.emissive.set(0xe8f0ff); m.emissiveMap = LAT_GLOW;
+      m.emissiveIntensity = 1.5; m.side = THREE.DoubleSide; break;
+    case 'Lattice glass screen':
+      m.map = null; m.color.set(0x111113); m.alphaMap = LAT_ALPHA; m.transparent = true; m.opacity = 1;
+      m.depthWrite = false; m.side = THREE.DoubleSide; break;
+    case 'Grey diamond wall panel': m.bumpMap = DIAMOND; m.bumpScale = 2.5; break;
+    case 'Glass': case 'White tulle': case 'Apple juice': m.depthWrite = false; break;
+  }
+  if (m.map) m.map.anisotropy = 8;
+  m.needsUpdate = true;
+}
+
+// ---------------- load ----------------
+// Everywhere (this computer, GitHub Pages): the Draco copy floor.glb (11.7 MB). As a claude.ai artifact the page
+// may not fetch the Draco decoder from the CDN, so it loads the plain copy (29.7 MB) instead, stored as the
+// artifact's asset (a .glb cannot be a page file there); upload a new one and change this id after a re-export.
+const PLAIN_GLB = '/_blob/4f95c37e6be01dae374897f6fc6fce15';
+const LOCAL = !/claude/.test(location.hostname);
+const loader = new GLTFLoader();
+if (LOCAL) loader.setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/libs/draco/gltf/'));
+const [gltf, info] = await Promise.all([
+  loader.loadAsync(LOCAL ? 'floor.glb' : PLAIN_GLB, e => {
+    if (e.total) { const p = Math.round(e.loaded / e.total * 100); $('pct').textContent = p + '%'; $('fill').style.width = p + '%'; }
+  }),
+  fetch('scene.json').then(r => r.json()),
+]);
+
+// merge everything static by material (3,400 objects to a few dozen draw calls); keep ceilings apart to hide them
+const root = gltf.scene;
+root.updateMatrixWorld(true);
+const buckets = new Map(), solid = [];
+function plain(geo, withAll) {
+  for (const k of Object.keys(geo.attributes)) if (!(withAll ? ['position', 'normal', 'uv'] : ['position']).includes(k)) geo.deleteAttribute(k);
+  if (!geo.index) {
+    const n = geo.attributes.position.count, idx = new Uint32Array(n);
+    for (let i = 0; i < n; i++) idx[i] = i;
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  }
+  return geo;
+}
+root.traverse(o => {
+  if (!o.isMesh) return;
+  let grp = '';
+  for (let p = o; p; p = p.parent) if (p.userData && p.userData.grp) { grp = p.userData.grp; break; }
+  const ceil = /ceiling/i.test(grp);
+  const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
+  if (!geo.attributes.normal) geo.computeVertexNormals();
+  if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+  plain(geo, true);
+  const key = o.material.uuid + (ceil ? '|c' : '|m');
+  if (!buckets.has(key)) buckets.set(key, { mat: o.material, ceil, geos: [] });
+  buckets.get(key).geos.push(geo);
+  if (!ceil && grp !== 'Table settings') solid.push(plain(geo.clone(), false));
+});
+const world = new THREE.Group(), ceilings = new THREE.Group();
+const seen = new Set();
+for (const { mat, ceil, geos } of buckets.values()) {
+  if (!seen.has(mat)) { fixMaterial(mat); seen.add(mat); }
+  const mesh = new THREE.Mesh(mergeGeometries(geos, false), mat);
+  mesh.matrixAutoUpdate = false;
+  (ceil ? ceilings : world).add(mesh);
+}
+scene.add(world, ceilings);
+const collGeo = mergeGeometries(solid, false);
+const bvh = new MeshBVH(collGeo);
+
+// lamps: Blender watts to point lights, nearby ones merged so the shader stays light
+const clusters = [];
+for (const l of [...info.lamps].sort((a, b) => b.power - a.power)) {
+  const p = new THREE.Vector3(...l.pos);
+  const c = !l.reach && clusters.find(c => !c.reach && c.p.distanceTo(p) < 2.8);
+  if (c) { c.p.multiplyScalar(c.w).addScaledVector(p, l.power).divideScalar(c.w + l.power); c.w += l.power; }
+  else clusters.push({ p, w: l.power, col: new THREE.Color(...l.color), reach: l.reach });
+}
+const LAMP_K = 0.42;
+for (const c of clusters.sort((a, b) => b.w - a.w).slice(0, 26)) {
+  const L = new THREE.PointLight(c.col, c.w * LAMP_K, c.reach ? c.reach * 2.5 : 9, 2);
+  L.position.copy(c.p);
+  scene.add(L);
+}
+
+// ---------------- walking ----------------
+const EYE = 1.6, RADIUS = 0.28, STEP_UP = 0.42;
+const feet = new THREE.Vector3();
+let yaw = 0, pitch = 0;
+const ray = new THREE.Ray();
+const DOWN = new THREE.Vector3(0, -1, 0);
+
+function floorAt(x, y, z, up = 0.5) {
+  ray.origin.set(x, y + up, z); ray.direction.copy(DOWN);
+  const hit = bvh.raycastFirst(ray, THREE.DoubleSide);
+  return hit ? hit.point.y : null;
+}
+function blocked(dir, len) {
+  for (const h of [0.3, 0.65, 1.0, 1.5]) {
+    ray.origin.set(feet.x, feet.y + h, feet.z); ray.direction.copy(dir);
+    const hit = bvh.raycastFirst(ray, THREE.DoubleSide);
+    if (hit && hit.distance < len + RADIUS) return true;
+  }
+  const f = floorAt(feet.x + dir.x * len, feet.y, feet.z + dir.z * len);
+  return f === null || f > feet.y + STEP_UP || f < feet.y - 1.2;
+}
+function tryMove(dx, dz) {
+  const len = Math.hypot(dx, dz);
+  if (len < 1e-5) return;
+  const dir = new THREE.Vector3(dx / len, 0, dz / len);
+  if (!blocked(dir, len)) { feet.x += dx; feet.z += dz; return; }
+  for (const [ax, az] of [[dx, 0], [0, dz]]) {           // slide along walls
+    const l = Math.abs(ax + az);
+    if (l < 1e-5) continue;
+    const d = new THREE.Vector3(Math.sign(ax), 0, Math.sign(az));
+    if (!blocked(d, l)) { feet.x += ax; feet.z += az; return; }
+  }
+}
+function placeAt(x, z, yHint, faceYaw, facePitch = 0) {
+  const f = floorAt(x, yHint, z, 0.8);
+  if (f === null) return false;
+  feet.set(x, f, z);
+  if (faceYaw !== undefined) { yaw = faceYaw; pitch = facePitch; }
+  return true;
+}
+
+// ---------------- views ----------------
+const VIEW_TH = { 1: 'มุมแขกในห้อง', 4: 'เวที', 5: 'โถงหน้าห้อง', 6: 'ทางเดินบุฟเฟต์', 8: 'ทางลาดไปลิฟต์',
+  9: 'ทางเดินห้องน้ำ', 10: 'ระเบียงนอก', 11: 'หลังรถเข็นบุฟเฟต์' };
+function goView(v) {
+  const [x, y, z] = v.pos, [tx, ty, tz] = v.target;
+  const dx = tx - x, dz = tz - z;
+  setMode('walk');
+  placeAt(x, z, y - EYE + 0.3, Math.atan2(-dx, -dz), Math.atan2(ty - y, Math.hypot(dx, dz)));
+}
+const order = [5, 1, 4, 6, 11, 10, 8, 9];
+for (const n of order) {
+  const v = info.views.find(v => v.name.startsWith(n + ' '));
+  if (!v) continue;
+  const b = document.createElement('button');
+  b.innerHTML = `${VIEW_TH[n]}<small>${n}</small>`;
+  b.onclick = () => { goView(v); hideStart(); };
+  $('views').append(b);
+}
+
+// ---------------- input ----------------
+const keys = new Set();
+addEventListener('keydown', e => { keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); });
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+
+let mode = 'walk', locked = false, dragging = null;
+const look = (dx, dy, k) => {
+  yaw -= dx * k; pitch = Math.max(-1.35, Math.min(1.35, pitch - dy * k));
+};
+document.addEventListener('pointerlockchange', () => {
+  locked = document.pointerLockElement === canvas;
+  $('cross').style.display = locked ? 'block' : 'none';
+  $('hint').style.display = !locked && mode === 'walk' && !TOUCH && started ? 'block' : 'none';
+});
+addEventListener('mousemove', e => { if (locked && mode === 'walk') look(e.movementX, e.movementY, 0.0022); });
+canvas.addEventListener('mousedown', e => {
+  if (mode !== 'walk' || TOUCH) return;
+  if (!locked) {
+    const p = canvas.requestPointerLock?.();
+    if (p && p.catch) p.catch(() => {});
+    dragging = { x: e.clientX, y: e.clientY };          // also works where pointer lock is not allowed
+  }
+});
+addEventListener('mouseup', () => dragging = null);
+addEventListener('mousemove', e => {
+  if (!dragging || locked || mode !== 'walk') return;
+  look(e.clientX - dragging.x, e.clientY - dragging.y, 0.004); dragging = { x: e.clientX, y: e.clientY };
+});
+
+// touch: left half = joystick, right half = look
+const stick = { id: null, ox: 0, oy: 0, x: 0, y: 0 }, lookT = { id: null, x: 0, y: 0 };
+canvas.addEventListener('touchstart', e => {
+  if (mode !== 'walk') return;
+  for (const t of e.changedTouches) {
+    if (t.clientX < innerWidth * .45 && stick.id === null) {
+      Object.assign(stick, { id: t.identifier, ox: t.clientX, oy: t.clientY, x: 0, y: 0 });
+      Object.assign($('stick').style, { display: 'block', left: t.clientX + 'px', top: t.clientY + 'px' });
+    } else if (lookT.id === null) Object.assign(lookT, { id: t.identifier, x: t.clientX, y: t.clientY });
+  }
+  e.preventDefault();
+}, { passive: false });
+canvas.addEventListener('touchmove', e => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === stick.id) {
+      let dx = t.clientX - stick.ox, dy = t.clientY - stick.oy;
+      const l = Math.hypot(dx, dy), m = 50;
+      if (l > m) { dx *= m / l; dy *= m / l; }
+      stick.x = dx / m; stick.y = dy / m;
+      $('stick').firstElementChild.style.transform = `translate(${dx}px,${dy}px)`;
+    } else if (t.identifier === lookT.id) {
+      look(t.clientX - lookT.x, t.clientY - lookT.y, 0.005); lookT.x = t.clientX; lookT.y = t.clientY;
+    }
+  }
+  e.preventDefault();
+}, { passive: false });
+canvas.addEventListener('touchend', e => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === stick.id) { stick.id = null; stick.x = stick.y = 0; $('stick').style.display = 'none';
+      $('stick').firstElementChild.style.transform = ''; }
+    if (t.identifier === lookT.id) lookT.id = null;
+  }
+});
+
+// ---------------- modes ----------------
+const orbit = new OrbitControls(camera, canvas);
+orbit.enabled = false;
+orbit.enableDamping = true;
+orbit.target.set(8.15, 0, -4.6);
+orbit.maxPolarAngle = Math.PI * 0.47;
+orbit.minDistance = 4; orbit.maxDistance = 45;
+let ceilUser = true;                                   // the button's choice while walking
+function setMode(m) {
+  if (m === mode) return;
+  mode = m;
+  $('mWalk').classList.toggle('on', m === 'walk');
+  $('mOver').classList.toggle('on', m === 'over');
+  orbit.enabled = m === 'over';
+  if (m === 'over') {
+    if (locked) document.exitPointerLock();
+    camera.position.set(feet.x + 7, 17, feet.z + 13);
+    orbit.target.set(8.15, 0, -4.6);
+    camera.fov = 45; camera.updateProjectionMatrix();
+    ceilings.visible = false;
+  } else {
+    camera.fov = 70; camera.updateProjectionMatrix();
+    ceilings.visible = ceilUser;
+  }
+  $('hint').style.display = 'none';
+  $('bCeil').textContent = ceilings.visible ? 'ซ่อนเพดาน' : 'แสดงเพดาน';
+}
+$('mWalk').onclick = () => setMode('walk');
+$('mOver').onclick = () => setMode('over');
+$('bCeil').onclick = () => {
+  ceilings.visible = !ceilings.visible;
+  if (mode === 'walk') ceilUser = ceilings.visible;
+  $('bCeil').textContent = ceilings.visible ? 'ซ่อนเพดาน' : 'แสดงเพดาน';
+};
+$('expo').oninput = e => renderer.toneMappingExposure = +e.target.value;
+
+// ---------------- minimap (render 7: 26.2 m across, centred on Blender x 8.155, y 4.595) ----------------
+const MAP_W = 26.2, MAP_H = 26.2 * 800 / 1200, MAP_CX = 8.155, MAP_CY = 4.595;
+const toMap = (x, z) => [0.5 + (x - MAP_CX) / MAP_W, 0.5 - (-z - MAP_CY) / MAP_H];
+$('mapwrap').addEventListener('click', e => {
+  const r = e.currentTarget.getBoundingClientRect();
+  const u = (e.clientX - r.left) / r.width, v = (e.clientY - r.top) / r.height;
+  const x = MAP_CX + (u - 0.5) * MAP_W, z = -(MAP_CY - (v - 0.5) * MAP_H);
+  ray.origin.set(x, 3.2, z); ray.direction.copy(DOWN);
+  const hit = bvh.raycastFirst(ray, THREE.DoubleSide);
+  if (!hit || hit.point.y > 0.5) { flash('ตรงนั้นมีเฟอร์นิเจอร์หรือผนัง ลองจุดข้าง ๆ'); return; }
+  setMode('walk'); feet.set(x, hit.point.y, z); hideStart();
+});
+let flashT = 0;
+function flash(t) { const h = $('hint'); h.textContent = t; h.style.display = 'block'; flashT = 2.2; }
+
+// ---------------- start ----------------
+let started = false;
+const startView = info.views.find(v => v.name.startsWith('5 '));
+goView(startView);
+$('load').remove();
+$('start').style.display = 'grid';
+if (TOUCH) { $('helpDesk').style.display = 'none'; $('helpTouch').style.display = 'block'; }
+function hideStart() {
+  if (started) return;
+  started = true; $('start').style.display = 'none';
+}
+$('go').onclick = () => {
+  hideStart();
+  if (!TOUCH) { const p = canvas.requestPointerLock?.(); if (p && p.catch) p.catch(() => {}); }
+};
+
+// ---------------- loop ----------------
+const clock = new THREE.Clock();
+const dot = $('dot');
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (flashT > 0 && (flashT -= dt) <= 0) { $('hint').textContent = 'คลิกที่ภาพเพื่อควบคุมการมองต่อ'; $('hint').style.display = 'none'; }
+  if (mode === 'walk') {
+    let f = 0, s = 0;
+    if (keys.has('KeyW') || keys.has('ArrowUp')) f += 1;
+    if (keys.has('KeyS') || keys.has('ArrowDown')) f -= 1;
+    if (keys.has('KeyD') || keys.has('ArrowRight')) s += 1;
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) s -= 1;
+    f -= stick.y; s += stick.x;
+    const run = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 2.1 : 1;
+    const sp = 1.5 * run * dt, l = Math.hypot(f, s);
+    if (l > 0.05) {
+      const k = sp / Math.max(1, l);
+      const sy = Math.sin(yaw), cy = Math.cos(yaw);
+      tryMove((-sy * f + cy * s) * k, (-cy * f - sy * s) * k);
+    }
+    const fl = floorAt(feet.x, feet.y, feet.z);
+    if (fl !== null) feet.y += (fl - feet.y) * Math.min(1, dt * 12);
+    camera.position.set(feet.x, feet.y + EYE, feet.z);
+    camera.rotation.set(pitch, yaw, 0, 'YXZ');
+  } else {
+    orbit.update();
+  }
+  const [u, v] = toMap(mode === 'walk' ? feet.x : camera.position.x, mode === 'walk' ? feet.z : camera.position.z);
+  dot.style.left = (Math.min(1, Math.max(0, u)) * 100) + '%';
+  dot.style.top = (Math.min(1, Math.max(0, v)) * 100) + '%';
+  dot.style.transform = `rotate(${-yaw}rad)`;
+  dot.style.opacity = mode === 'walk' ? 1 : 0.35;
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
